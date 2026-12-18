@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 
+NAVIGATION_METHODS = ("ticvla", "ticvla_ros")
 GLOBAL_KEYS = {"seed", "navigation_method", "success_threshold"}
 EPISODE_KEYS = {
     "scene", "start", "start_yaw", "goal", "instruction", "timeout",
@@ -74,8 +75,8 @@ def load_benchmark_config(path):
     seed = _integer(config.get("seed", 42), "seed")
     threshold = _number(config.get("success_threshold", 1.5), "success_threshold", positive=True)
     method = config.get("navigation_method", "ticvla")
-    if not isinstance(method, str) or method.lower() != "ticvla":
-        raise ValueError("navigation_method must be 'ticvla'")
+    if not isinstance(method, str) or method.lower() not in NAVIGATION_METHODS:
+        raise ValueError("navigation_method must be 'ticvla' or 'ticvla_ros'")
     validated = {"seed": seed, "navigation_method": method.lower(), "success_threshold": threshold}
 
     for name, episode in config.items():

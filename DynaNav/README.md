@@ -41,6 +41,33 @@ The worker collects metrics and cleans up episode resources. The child writes on
 
 The child process exits after its episode, so the next episode starts with a fresh SimulationApp. There is no separate `run_benchmark()` method in the current workflow.
 
+### Nova Carter ROS camera and episode video
+
+From the repository root, launch a Nova Carter benchmark in ROS mode:
+
+```bash
+DynaNav/run_sim.sh DynaNav/configs/benchmark_example.yaml --record-third-person
+```
+
+The launcher defaults to `ticvla_ros` and reads its ROS environment from `.env.testing`.
+Isaac Sim publishes compressed forward RGB on `/isaacsim/camera/front/image_raw/compressed`,
+front depth on `/isaacsim/camera/front/depth/image_raw`, and odometry on `/isaacsim/odom`
+with shared simulation timestamps. The depth topic uses best-effort QoS and publishes
+`sensor_msgs/msg/Image` frames encoded as `32FC1` in meters along the camera's forward
+axis. Pixels with no hit are positive infinity. Isaac Sim also publishes
+`/clock` and the episode metadata on `/isaacsim/episode`. A ROS 2 node can check the
+front feed with `ros2 topic hz /isaacsim/camera/front/image_raw/compressed`.
+
+Use `infer_ros.py --robot sim_nova --instruction "…"` from a ROS Python environment
+for inference. To drive the robot, run a controller that consumes the policy waypoints
+and publishes `geometry_msgs/Twist` on `/isaacsim/cmd_vel`. Without fresh commands,
+the robot stays stationary and the camera feed remains available.
+
+With `--record-third-person`, each episode writes a 10 fps MP4 to
+`${TICVLA_LOG_DIR}/<run_id>/<episode_name>/third_person.mp4`. The default log root is
+`DynaNav/logs` when launched with the benchmark script. Encoding runs on a worker
+thread, and the video is finalized when the episode stops.
+
 ## Data Collection
 
 Data collection uses Isaac Sim Python and the configs in `configs/data_collection/`:

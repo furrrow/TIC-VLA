@@ -12,49 +12,59 @@ success_threshold: 1.5
 #  num_people: 50
 #  robot_type: "nova_carter"
 
-episode_far20_s1_03:
-  scene: https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.0/Isaac/Environments/Hospital/hospital.usd
-  start:
-  - 5.0
-  - 0.0
-  - 0.01
-  start_yaw: 52.46411369035301
-  goal:
-  - 10.400474641839258
-  - 7.028915689689185
-  - 0.01
-  instruction: go to person described by the person wearing a long white coat and
-    light trousers standing farther away
-  timeout: 40
-  num_people: 2
-  robot_type: nova_carter
-  scripted_humans:
-  - position:
-    - 7.989207325074997
-    - 2.4954237250851783
-    - 0.01
-    yaw_degrees: 232.464113690353
-    initial_idle: 1.157895
-    walk_route:
-    - - 5.369397005105393
-      - -0.9143554301359873
-      - 0.01
-    - - 7.989207325074997
-      - 2.4954237250851783
-      - 0.01
-  - position:
-    - 10.400474641839258
-    - 7.028915689689185
-    - 0.01
-    yaw_degrees: 232.464113690353
-  physical_human_metrics: true
+#episode_far20_s1_03:
+#  scene: https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.0/Isaac/Environments/Hospital/hospital.usd
+#  start:
+#  - 5.0
+#  - 0.0
+#  - 0.01
+#  start_yaw: 52.46411369035301
+#  goal:
+#  - 10.400474641839258
+#  - 7.028915689689185
+#  - 0.01
+#  instruction: go to person described by the person wearing a long white coat and
+#    light trousers standing farther away
+#  timeout: 40
+#  num_people: 2
+#  robot_type: nova_carter
+#  scripted_humans:
+#  - position:
+#    - 7.989207325074997
+#    - 2.4954237250851783
+#    - 0.01
+#    yaw_degrees: 232.464113690353
+#    initial_idle: 1.157895
+#    walk_route:
+#    - - 5.369397005105393
+#      - -0.9143554301359873
+#      - 0.01
+#    - - 7.989207325074997
+#      - 2.4954237250851783
+#      - 0.01
+#  - position:
+#    - 10.400474641839258
+#    - 7.028915689689185
+#    - 0.01
+#    yaw_degrees: 232.464113690353
+#  physical_human_metrics: true
 
-#episode_office_smoke:
-#  scene: "${TICVLA_DYNANAV_ROOT}/assets/office.usd"
-#  start: [-10.6, -12.1, 0.01]
-#  start_yaw: 90.0
-#  goal: [-7.68, -25.53, 0.01]
-#  instruction: "Go straight ahead through the hallway behind the black glass doors, then turn left at the end to approach the red emergency exit door."
-#  timeout: 85
-#  num_people: 20
-#  robot_type: "nova_carter"
+episode_outdoor_smoke:
+  scene: "${TICVLA_DYNANAV_ROOT}/assets/outdoor_small.usd"
+  start: [-34.05, 151.7, 6.1]
+  start_yaw: -123
+  goal: [-24.79, 165.96, 6.0]
+  instruction: "Go straight across the street and head toward the wall with the words 'Northside Branch Library.'"
+  timeout: 100
+  num_people: 0
+  robot_type: "nova_carter"
+
+#episode_outdoor_city:
+#  scene: "${RIVERMARK_USD_PATH}"
+#  start: [ 111.87097, 200.0, 5.5 ] # DynaNav adds 0.1 m for Nova Carter.
+#  start_yaw: 125.0
+#  goal: [ 97.53, 220.48, 5.6 ] # About 25 m ahead along the starting heading.
+#  instruction: "Drive straight ahead for about 25 meters and stop."
+#  timeout: 1800
+#  num_people: 0
+#  robot_type: nova_carter

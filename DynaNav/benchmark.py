@@ -57,7 +57,7 @@ class EpisodeState:
 
 
 class BenchmarkRunner:
-    def __init__(self, sim_app, config_file_path, crash_report_path, debug_print, run_id, navigation_method):
+    def __init__(self, sim_app, config_file_path, crash_report_path, debug_print, run_id, navigation_method, record_third_person=False):
         self._sim_app = sim_app
         self._sim_app.set_setting("/app/scripting/ignoreWarningDialog", True)
         # Inputs
@@ -66,6 +66,7 @@ class BenchmarkRunner:
         self.debug_print = debug_print
         self.run_id = run_id
         self.navigation_method = navigation_method
+        self.record_third_person = record_third_person
         self.behavior_context = None
 
         self.results = []
@@ -160,6 +161,8 @@ class BenchmarkRunner:
             goal=(float(goal[0]), float(goal[1]), float(goal[2] if len(goal) > 2 else 0.0)),
             instruction=episode_config['instruction'],
             log_dir=os.getenv('TICVLA_LOG_DIR', './logs'),
+            episode_name=episode_name,
+            record_third_person=self.record_third_person,
         )
 
         # Enable + settings
@@ -181,6 +184,11 @@ class BenchmarkRunner:
     def _cleanup_episode_resources(self):
         """Release resources created for one episode on every exit path."""
         try:
+            if self.behavior_context.ros_cleanup is not None:
+                try:
+                    self.behavior_context.ros_cleanup()
+                except Exception as error:
+                    print(f"Warning: Failed to clean up ROS bridge: {error}")
             self._cleanup_contact_sensor()
         finally:
             runtime.unregister(self.state.spawned_robot_prim_path)
@@ -633,6 +641,10 @@ class BenchmarkRunner:
 
         for ext in extensions:
             ext_manager.set_extension_enabled_immediate(ext, True)
+        if self.navigation_method == 'ticvla_ros':
+            ext_manager.set_extension_enabled_immediate('isaacsim.ros2.bridge', True)
+            if not ext_manager.is_extension_enabled('isaacsim.ros2.bridge'):
+                raise RuntimeError("Failed to enable the Isaac Sim ROS 2 bridge")
 
     def _set_simulation_settings(self):
         import carb
@@ -765,16 +777,11 @@ class BenchmarkRunner:
             carb.log_warn(f"Robot prim not found: {prim_path}")
             return
 
-        nav_method = self.navigation_method
-        
-        if nav_method != 'ticvla':
-            raise ValueError(
-                f"Unsupported navigation method in the public TIC-VLA release: {nav_method}. "
-                "Use 'ticvla'."
-            )
-        script_path = os.path.abspath("./behavior/nova_carter_test_ticvla.py")
-        script_name = "TIC-VLA"
-        print("Using TIC-VLA behavior script")
+        script_name = {
+            'ticvla': 'nova_carter_test_ticvla.py',
+            'ticvla_ros': 'nova_carter_ros_bridge.py',
+        }[self.navigation_method]
+        script_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'behavior', script_name)
 
         # Attach behavioral script
         import omni.kit.commands
@@ -1091,7 +1098,7 @@ class BenchmarkRunner:
 
 # ---------- Child process wrapper ----------
 
-def run_child_episode(config_file_path: str, episode_name: str, crash_report_path: str, debug_print: bool, result_json_path: str, benchmark_config: dict, run_id: str, navigation_method: str) -> int:
+def run_child_episode(config_file_path: str, episode_name: str, crash_report_path: str, debug_print: bool, result_json_path: str, benchmark_config: dict, run_id: str, navigation_method: str, record_third_person: bool = False) -> int:
     """
     Child process entry point: create SimulationApp, run one episode, write results JSON, then close.
     Returns OS exit code (0 on success).
@@ -1109,7 +1116,7 @@ def run_child_episode(config_file_path: str, episode_name: str, crash_report_pat
         return report_utils.build_episode_result(episode_name, episode_config, error=error)
 
     try:
-        runner = BenchmarkRunner(sim_app, os.path.abspath(config_file_path), crash_report_path, debug_print, run_id, navigation_method)
+        runner = BenchmarkRunner(sim_app, os.path.abspath(config_file_path), crash_report_path, debug_print, run_id, navigation_method, record_third_person)
 
         from omni.kit.async_engine import run_coroutine
         task = run_coroutine(runner.run_single_episode_worker(episode_name))
@@ -1165,7 +1172,7 @@ def run_child_episode(config_file_path: str, episode_name: str, crash_report_pat
 
 # ---------- Parent process orchestration ----------
 
-def run_episode_in_subprocess(script_path: str, config_file: str, episode_name: str, crash_report_path: str, debug_print: bool, run_id: str, navigation_method: str = None) -> dict:
+def run_episode_in_subprocess(script_path: str, config_file: str, episode_name: str, crash_report_path: str, debug_print: bool, run_id: str, navigation_method: str = None, record_third_person: bool = False) -> dict:
     """Start benchmark.py --child; its main() dispatches to run_child_episode()."""
     with tempfile.TemporaryDirectory() as td:
         out_json = os.path.join(td, f"{episode_name}_result.json")
@@ -1185,6 +1192,8 @@ def run_episode_in_subprocess(script_path: str, config_file: str, episode_name: 
             cmd += ["--debug_print"]
         if navigation_method:
             cmd += ["--navigation_method", navigation_method]
+        if record_third_person:
+            cmd.append("--record-third-person")
 
         proc = subprocess.run(cmd)  # inherit stdio by default
         if proc.returncode != 0:
@@ -1256,8 +1265,13 @@ def parse_args():
     parser.add_argument(
         "--navigation_method", "--method", 
         default=None,
-        choices=['ticvla'],
-        help="Navigation method to use. Public release supports ticvla."
+        choices=config_utils.NAVIGATION_METHODS,
+        help="Use in-process TIC-VLA or the Nova Carter ROS bridge."
+    )
+
+    parser.add_argument(
+        "--record-third-person", action="store_true",
+        help="Write a third-person MP4 for each Nova Carter ticvla_ros episode.",
     )
 
     # Run ID for multi-instance support (allows running multiple benchmarks simultaneously)
@@ -1293,16 +1307,21 @@ def main():
     try:
         benchmark_config = config_utils.load_benchmark_config(config_file_path)
         navigation_method = args.navigation_method or benchmark_config['navigation_method']
-        if args.navigation_method and args.navigation_method.lower() != 'ticvla':
-            raise ValueError("navigation_method must be 'ticvla'")
+        if args.record_third_person and navigation_method != 'ticvla_ros':
+            raise ValueError('--record-third-person requires ticvla_ros')
         if args.child:
             if not args.episode_name or not args.result_json:
                 raise ValueError("Child mode requires --episode_name and --result_json")
-            config_utils.get_episode(benchmark_config, args.episode_name)
+            selected = [(args.episode_name, config_utils.get_episode(benchmark_config, args.episode_name))]
         else:
             episodes = config_utils.select_episodes(
                 benchmark_config, start_from=args.start_from, reverse=args.reverse_episodes
             )
+            selected = episodes
+        if navigation_method == 'ticvla_ros':
+            for name, episode in selected:
+                if episode['robot_type'].lower() != 'nova_carter':
+                    raise ValueError(f"ticvla_ros requires Nova Carter for episode {name!r}")
     except (OSError, yaml.YAMLError, ValueError) as exc:
         print(f"Invalid benchmark config or episode selection: {exc}", file=sys.stderr)
         sys.exit(2)
@@ -1313,7 +1332,7 @@ def main():
             print("Child mode requires --episode_name and --result_json", file=sys.stderr)
             sys.exit(2)
         print(f"[Child] Running episode '{args.episode_name}'")
-        rc = run_child_episode(config_file_path, args.episode_name, crash_report_path, debug_print, args.result_json, benchmark_config, run_id, navigation_method)
+        rc = run_child_episode(config_file_path, args.episode_name, crash_report_path, debug_print, args.result_json, benchmark_config, run_id, navigation_method, args.record_third_person)
         sys.exit(rc)
 
     # --- Parent mode: orchestrate all episodes in separate child processes ---
@@ -1343,7 +1362,8 @@ def main():
             crash_report_path=crash_report_path,
             debug_print=debug_print,
             run_id=run_id,
-            navigation_method=args.navigation_method,
+            navigation_method=navigation_method,
+            record_third_person=args.record_third_person,
         )
         normalized = _normalize_result(raw, episode_name, episode_config)
         all_results.append(normalized)

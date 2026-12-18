@@ -1,5 +1,6 @@
 """In-process episode context shared with Isaac-created behavior scripts."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 
@@ -14,6 +15,9 @@ class BehaviorContext:
     log_dir: str
     frame_count: int = 0
     failure_reason: str | None = None
+    episode_name: str = ""
+    record_third_person: bool = False
+    ros_cleanup: Callable[[], None] | None = None
 
 
 _contexts: dict[str, BehaviorContext] = {}
